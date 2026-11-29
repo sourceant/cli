@@ -226,10 +226,18 @@ func get[T any](ctx context.Context, c *Client, path string, query url.Values) (
 
 func detail(body []byte) string {
 	var parsed struct {
-		Error string `json:"error"`
+		Error  string          `json:"error"`
+		Detail json.RawMessage `json:"detail"`
 	}
-	if err := json.Unmarshal(body, &parsed); err == nil && parsed.Error != "" {
-		return parsed.Error
+	if err := json.Unmarshal(body, &parsed); err == nil {
+		if parsed.Error != "" {
+			return parsed.Error
+		}
+		// The core says why in detail, passed through unchanged for specs.
+		var said string
+		if json.Unmarshal(parsed.Detail, &said) == nil && said != "" {
+			return said
+		}
 	}
 	return strings.TrimSpace(string(body))
 }

@@ -46,6 +46,9 @@ func setupCommand(opts *options) *cobra.Command {
 			}
 
 			path := install.ConfigPath()
+			if kept, err := install.Load(path); err == nil {
+				config.Cloud = kept.Cloud
+			}
 			if err := os.MkdirAll(config.Core.DataDir, 0o755); err != nil {
 				return fmt.Errorf("could not make %s, where the index lives: %w", config.Core.DataDir, err)
 			}

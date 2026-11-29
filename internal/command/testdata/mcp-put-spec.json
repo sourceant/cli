@@ -1,0 +1,52 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "{\n  \"id\": \"shoplite-checkout\",\n  \"title\": \"ShopLite Checkout\",\n  \"state\": \"draft\",\n  \"revision\": \"90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5\",\n  \"approved_revision\": null,\n  \"ok\": true,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"met\": 10,\n    \"not_met\": 4,\n    \"pending\": 1,\n    \"simulated\": 3,\n    \"uncovered\": 0\n  },\n  \"counts\": {\n    \"requirements\": 18,\n    \"scenarios\": 6,\n    \"endpoints\": 1,\n    \"questions\": 2\n  },\n  \"questions\": [\n    {\n      \"id\": \"OQ1\",\n      \"text\": \"Do we keep the cart when an order is cancelled?\",\n      \"flow\": null,\n      \"after\": null\n    },\n    {\n      \"id\": \"OQ2\",\n      \"text\": \"Should a timed-out charge be checked with the gateway before the order is failed?\",\n      \"flow\": \"PlaceOrder\",\n      \"after\": \"release_t\"\n    }\n  ],\n  \"link\": \"https://app.sourceant.ai/requirements/shoplite-checkout\",\n  \"document\": \"https://app.sourceant.ai/requirements/shoplite-checkout#document\",\n  \"next\": \"Open the link to read and approve it.\"\n}",
+    "type": "text"
+   }
+  ],
+  "isError": false,
+  "structuredContent": {
+   "approved_revision": null,
+   "counts": {
+    "endpoints": 1,
+    "questions": 2,
+    "requirements": 18,
+    "scenarios": 6
+   },
+   "diagnostics": [],
+   "document": "https://app.sourceant.ai/requirements/shoplite-checkout#document",
+   "id": "shoplite-checkout",
+   "link": "https://app.sourceant.ai/requirements/shoplite-checkout",
+   "next": "Open the link to read and approve it.",
+   "ok": true,
+   "questions": [
+    {
+     "after": null,
+     "flow": null,
+     "id": "OQ1",
+     "text": "Do we keep the cart when an order is cancelled?"
+    },
+    {
+     "after": "release_t",
+     "flow": "PlaceOrder",
+     "id": "OQ2",
+     "text": "Should a timed-out charge be checked with the gateway before the order is failed?"
+    }
+   ],
+   "revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+   "state": "draft",
+   "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+   },
+   "title": "ShopLite Checkout"
+  }
+ }
+}

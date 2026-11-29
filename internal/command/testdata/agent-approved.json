@@ -1,0 +1,3511 @@
+{
+ "data": {
+  "approved_at": "2026-11-24T09:48:28.074278+00:00",
+  "approved_by": "local",
+  "approved_revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+  "compiled": {
+   "actors": [
+    {
+     "id": "Customer",
+     "name": "Customer",
+     "role": "Shopper buying items from the store",
+     "type": "person"
+    },
+    {
+     "id": "WebApp",
+     "name": "Web App",
+     "role": "Storefront the customer uses",
+     "type": "ui"
+    },
+    {
+     "id": "Orders",
+     "name": "Order Service",
+     "role": "Creates and tracks orders",
+     "type": "service"
+    },
+    {
+     "id": "Inventory",
+     "name": "Inventory",
+     "role": "Knows and reserves stock",
+     "type": "service"
+    },
+    {
+     "id": "Payments",
+     "name": "Payment Gateway",
+     "role": "Third party that charges cards",
+     "type": "external"
+    },
+    {
+     "id": "Mailer",
+     "name": "Mailer",
+     "role": "Sends transactional email",
+     "type": "service"
+    }
+   ],
+   "diagnostics": [],
+   "endpoints": [
+    {
+     "codes": [
+      {
+       "outcome": "Paid",
+       "status": 201
+      },
+      {
+       "outcome": "EmptyCart",
+       "status": 422
+      },
+      {
+       "outcome": "OutOfStock",
+       "status": 409
+      },
+      {
+       "outcome": "PaymentFailed",
+       "status": 402
+      },
+      {
+       "outcome": "GatewayDown",
+       "status": 503
+      }
+     ],
+     "flow": "PlaceOrder",
+     "method": "POST",
+     "path": "/checkout"
+    }
+   ],
+   "entities": [
+    {
+     "description": "The customer's login session",
+     "fields": [
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "signed_in",
+       "start": "true",
+       "type": "bool",
+       "values": []
+      }
+     ],
+     "id": "Session"
+    },
+    {
+     "description": "Items the customer wants to buy",
+     "fields": [
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "qty",
+       "start": "2",
+       "type": "number",
+       "values": []
+      },
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "total",
+       "start": "15000",
+       "type": "money",
+       "values": []
+      }
+     ],
+     "id": "Cart"
+    },
+    {
+     "description": "Stock for the items in the cart",
+     "fields": [
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "on_hand",
+       "start": "10",
+       "type": "number",
+       "values": []
+      },
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "reserved",
+       "start": "0",
+       "type": "number",
+       "values": []
+      },
+      {
+       "derived": "Stock.on_hand - Stock.reserved",
+       "description": "",
+       "moves": {},
+       "name": "free",
+       "start": null,
+       "type": "number",
+       "values": []
+      }
+     ],
+     "id": "Stock"
+    },
+    {
+     "description": "A customer's purchase",
+     "fields": [
+      {
+       "derived": null,
+       "description": "",
+       "moves": {
+        "NONE": [
+         "PENDING"
+        ],
+        "PENDING": [
+         "PAID",
+         "FAILED",
+         "CANCELLED"
+        ]
+       },
+       "name": "status",
+       "start": "NONE",
+       "type": "enum",
+       "values": [
+        "NONE",
+        "PENDING",
+        "PAID",
+        "FAILED",
+        "CANCELLED"
+       ]
+      },
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "total",
+       "start": "0",
+       "type": "money",
+       "values": []
+      },
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "attempts",
+       "start": "0",
+       "type": "number",
+       "values": []
+      },
+      {
+       "derived": null,
+       "description": "",
+       "moves": {},
+       "name": "charged",
+       "start": "0",
+       "type": "number",
+       "values": []
+      }
+     ],
+     "id": "Order"
+    }
+   ],
+   "fixtures": [
+    {
+     "id": "LowStock",
+     "sets": [
+      {
+       "expression": "1",
+       "path": "Stock.on_hand"
+      }
+     ]
+    }
+   ],
+   "flows": [
+    {
+     "body": [
+      {
+       "step": "submit",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "body": [
+        {
+         "step": "refuse",
+         "type": "step"
+        },
+        {
+         "target": "EmptyCart",
+         "text": "No order is created",
+         "type": "end"
+        }
+       ],
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "step": null,
+       "type": "if"
+      },
+      {
+       "step": "create",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "body": [
+        {
+         "step": "cancel",
+         "type": "step"
+        },
+        {
+         "step": "show_stock",
+         "type": "step"
+        },
+        {
+         "target": "OutOfStock",
+         "text": "No order is placed and no money is taken",
+         "type": "end"
+        }
+       ],
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "step": null,
+       "type": "if"
+      },
+      {
+       "step": "reserve",
+       "type": "step"
+      },
+      {
+       "step": "charge",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "body": [
+        {
+         "step": "decline",
+         "type": "step"
+        },
+        {
+         "answer": null,
+         "body": [
+          {
+           "step": "retry",
+           "type": "step"
+          },
+          {
+           "target": "charge",
+           "text": null,
+           "type": "goto"
+          }
+         ],
+         "expression": "can_retry",
+         "label": "The customer has payment attempts left",
+         "step": null,
+         "type": "if"
+        },
+        {
+         "step": "release",
+         "type": "step"
+        },
+        {
+         "step": "fail",
+         "type": "step"
+        },
+        {
+         "target": "PaymentFailed",
+         "text": "The order is failed and the stock is released",
+         "type": "end"
+        }
+       ],
+       "expression": null,
+       "label": "The card is declined",
+       "step": "charge",
+       "type": "on"
+      },
+      {
+       "answer": "timeout",
+       "body": [
+        {
+         "step": "release_t",
+         "type": "step"
+        },
+        {
+         "step": "fail_t",
+         "type": "step"
+        },
+        {
+         "target": "GatewayDown",
+         "text": "The order is failed, no money is taken and the stock is released",
+         "type": "end"
+        }
+       ],
+       "expression": null,
+       "label": "The gateway does not answer within 3 seconds",
+       "step": "charge",
+       "type": "on"
+      },
+      {
+       "step": "paid",
+       "type": "step"
+      },
+      {
+       "step": "email",
+       "type": "step"
+      },
+      {
+       "step": "send",
+       "type": "step"
+      },
+      {
+       "step": "number",
+       "type": "step"
+      },
+      {
+       "step": "show",
+       "type": "step"
+      },
+      {
+       "target": "Paid",
+       "text": "The order is paid, stock is reserved and the customer has a confirmation",
+       "type": "end"
+      }
+     ],
+     "id": "PlaceOrder",
+     "outcomes": [
+      {
+       "id": "EmptyCart",
+       "text": "No order is created"
+      },
+      {
+       "id": "OutOfStock",
+       "text": "No order is placed and no money is taken"
+      },
+      {
+       "id": "PaymentFailed",
+       "text": "The order is failed and the stock is released"
+      },
+      {
+       "id": "GatewayDown",
+       "text": "The order is failed, no money is taken and the stock is released"
+      },
+      {
+       "id": "Paid",
+       "text": "The order is paid, stock is reserved and the customer has a confirmation"
+      }
+     ],
+     "post": [],
+     "pre": [
+      "the cart page is open"
+     ],
+     "steps": [
+      {
+       "action": "submit the cart and payment details",
+       "await": [],
+       "conditions": [],
+       "effects": [],
+       "from": "Customer",
+       "line": 59,
+       "name": "submit",
+       "rules": [
+        "token_only"
+       ],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "explain that an empty cart cannot be paid",
+       "await": [],
+       "conditions": [
+        "The cart total is zero"
+       ],
+       "effects": [],
+       "from": "WebApp",
+       "line": 61,
+       "name": "refuse",
+       "rules": [],
+       "to": "Customer",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "create an order from the cart",
+       "await": [],
+       "conditions": [],
+       "effects": [
+        {
+         "expression": "PENDING",
+         "op": "=",
+         "path": "Order.status"
+        },
+        {
+         "expression": "Cart.total",
+         "op": "=",
+         "path": "Order.total"
+        }
+       ],
+       "from": "WebApp",
+       "line": 64,
+       "name": "create",
+       "rules": [],
+       "to": "Orders",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "cancel the order",
+       "await": [],
+       "conditions": [
+        "An item is out of stock"
+       ],
+       "effects": [
+        {
+         "expression": "CANCELLED",
+         "op": "=",
+         "path": "Order.status"
+        }
+       ],
+       "from": "Orders",
+       "line": 66,
+       "name": "cancel",
+       "rules": [],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "show which items are out of stock",
+       "await": [],
+       "conditions": [
+        "An item is out of stock"
+       ],
+       "effects": [],
+       "from": "WebApp",
+       "line": 67,
+       "name": "show_stock",
+       "rules": [],
+       "to": "Customer",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "reserve stock for every item",
+       "await": [],
+       "conditions": [],
+       "effects": [
+        {
+         "expression": "Cart.qty",
+         "op": "+=",
+         "path": "Stock.reserved"
+        }
+       ],
+       "from": "Orders",
+       "line": 70,
+       "name": "reserve",
+       "rules": [],
+       "to": "Inventory",
+       "within": "1s",
+       "within_ms": 1000.0
+      },
+      {
+       "action": "charge the order total to the card",
+       "await": [
+        "approved",
+        "declined",
+        "timeout"
+       ],
+       "conditions": [],
+       "effects": [
+        {
+         "expression": "1",
+         "op": "+=",
+         "path": "Order.attempts"
+        }
+       ],
+       "from": "Orders",
+       "line": 71,
+       "name": "charge",
+       "rules": [
+        "can_retry"
+       ],
+       "to": "Payments",
+       "within": "3s",
+       "within_ms": 3000.0
+      },
+      {
+       "action": "report the decline reason",
+       "await": [],
+       "conditions": [
+        "The card is declined"
+       ],
+       "effects": [],
+       "from": "Orders",
+       "line": 74,
+       "name": "decline",
+       "rules": [],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "ask for another payment method",
+       "await": [],
+       "conditions": [
+        "The card is declined",
+        "The customer has payment attempts left"
+       ],
+       "effects": [],
+       "from": "WebApp",
+       "line": 76,
+       "name": "retry",
+       "rules": [],
+       "to": "Customer",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "release the reserved stock",
+       "await": [],
+       "conditions": [
+        "The card is declined"
+       ],
+       "effects": [
+        {
+         "expression": "Cart.qty",
+         "op": "-=",
+         "path": "Stock.reserved"
+        }
+       ],
+       "from": "Orders",
+       "line": 78,
+       "name": "release",
+       "rules": [],
+       "to": "Inventory",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "mark the order as failed",
+       "await": [],
+       "conditions": [
+        "The card is declined"
+       ],
+       "effects": [
+        {
+         "expression": "FAILED",
+         "op": "=",
+         "path": "Order.status"
+        }
+       ],
+       "from": "Orders",
+       "line": 79,
+       "name": "fail",
+       "rules": [],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "release the reserved stock",
+       "await": [],
+       "conditions": [
+        "The gateway does not answer within 3 seconds"
+       ],
+       "effects": [
+        {
+         "expression": "Cart.qty",
+         "op": "-=",
+         "path": "Stock.reserved"
+        }
+       ],
+       "from": "Orders",
+       "line": 83,
+       "name": "release_t",
+       "rules": [],
+       "to": "Inventory",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "mark the order as failed and ask the customer to try later",
+       "await": [],
+       "conditions": [
+        "The gateway does not answer within 3 seconds"
+       ],
+       "effects": [
+        {
+         "expression": "FAILED",
+         "op": "=",
+         "path": "Order.status"
+        }
+       ],
+       "from": "Orders",
+       "line": 85,
+       "name": "fail_t",
+       "rules": [],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "confirm the payment",
+       "await": [],
+       "conditions": [],
+       "effects": [
+        {
+         "expression": "PAID",
+         "op": "=",
+         "path": "Order.status"
+        },
+        {
+         "expression": "1",
+         "op": "+=",
+         "path": "Order.charged"
+        }
+       ],
+       "from": "Payments",
+       "line": 88,
+       "name": "paid",
+       "rules": [],
+       "to": "Orders",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "request an order confirmation email",
+       "await": [],
+       "conditions": [],
+       "effects": [],
+       "from": "Orders",
+       "line": 89,
+       "name": "email",
+       "rules": [],
+       "to": "Mailer",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "send the order confirmation email",
+       "await": [],
+       "conditions": [],
+       "effects": [],
+       "from": "Mailer",
+       "line": 90,
+       "name": "send",
+       "rules": [],
+       "to": "Customer",
+       "within": "60s",
+       "within_ms": 60000.0
+      },
+      {
+       "action": "return the order number",
+       "await": [],
+       "conditions": [],
+       "effects": [],
+       "from": "Orders",
+       "line": 91,
+       "name": "number",
+       "rules": [],
+       "to": "WebApp",
+       "within": null,
+       "within_ms": null
+      },
+      {
+       "action": "show the order confirmation page",
+       "await": [],
+       "conditions": [],
+       "effects": [],
+       "from": "WebApp",
+       "line": 92,
+       "name": "show",
+       "rules": [],
+       "to": "Customer",
+       "within": null,
+       "within_ms": null
+      }
+     ],
+     "title": "Place an order",
+     "trigger": "the Customer clicks Pay on the cart page"
+    }
+   ],
+   "invariants": [
+    {
+     "id": "no_oversell",
+     "text": "Reserved stock never exceeds stock on hand.",
+     "when": "Stock.reserved <= Stock.on_hand"
+    },
+    {
+     "id": "charge_once",
+     "text": "A card is charged at most once per order.",
+     "when": "Order.charged <= 1"
+    }
+   ],
+   "ir": 1,
+   "language": "0.2",
+   "ok": true,
+   "policies": [
+    {
+     "actor": "Customer",
+     "id": "signed_in_only",
+     "text": "Only a signed-in customer can check out.",
+     "when": "Session.signed_in"
+    }
+   ],
+   "qualities": [
+    {
+     "category": "performance",
+     "id": "Q1",
+     "text": "95% of checkouts complete within 5 seconds."
+    },
+    {
+     "category": "availability",
+     "id": "Q2",
+     "text": "Checkout is available 99.9% of each month."
+    }
+   ],
+   "questions": [
+    {
+     "after": null,
+     "flow": null,
+     "id": "OQ1",
+     "text": "Do we keep the cart when an order is cancelled?"
+    },
+    {
+     "after": "release_t",
+     "flow": "PlaceOrder",
+     "id": "OQ2",
+     "text": "Should a timed-out charge be checked with the gateway before the order is failed?"
+    }
+   ],
+   "requirements": [
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.submit",
+     "line": 59,
+     "results": {},
+     "rules": [
+      "token_only"
+     ],
+     "scenarios": [
+      "HappyPath",
+      "EmptyCart",
+      "OutOfStock",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "step": "submit",
+     "text": "The Web App shall let the Customer submit the cart and payment details.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "simulated",
+     "conditions": [
+      "The cart total is zero"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.refuse",
+     "line": 61,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "EmptyCart"
+     ],
+     "status": "simulated",
+     "step": "refuse",
+     "text": "If the cart total is zero, the Web App shall explain that an empty cart cannot be paid.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.create",
+     "line": 64,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "OutOfStock",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "step": "create",
+     "text": "The Web App shall create an order from the cart.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [
+      "An item is out of stock"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.cancel",
+     "line": 66,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "OutOfStock"
+     ],
+     "status": "met",
+     "step": "cancel",
+     "text": "If an item is out of stock, the Order Service shall cancel the order.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [
+      "An item is out of stock"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.show_stock",
+     "line": 67,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "OutOfStock"
+     ],
+     "status": "met",
+     "step": "show_stock",
+     "text": "If an item is out of stock, the Web App shall show which items are out of stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.reserve",
+     "line": 70,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "step": "reserve",
+     "text": "The Order Service shall reserve stock for every item.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "uncovered",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.reserve-T",
+     "line": 70,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "uncovered",
+     "step": "reserve",
+     "text": "The Order Service shall reserve stock for every item within 1s.",
+     "type": "performance",
+     "within_ms": 1000.0
+    },
+    {
+     "code": [
+      {
+       "path": "src/orders/checkout.py",
+       "repository": "acme/shop",
+       "source_ref": "local review of Retry charges",
+       "type": "code"
+      }
+     ],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.charge",
+     "line": 71,
+     "results": {
+      "review": {
+       "evidence": [
+        "review-e5b8fae94d6e4d018b159bfbf94669d3"
+       ],
+       "outcome": "passed",
+       "rationale": "The retry path still charges once through the idempotency key.",
+       "recorded_at": "2026-11-24T09:48:28.122654+00:00",
+       "state": "passed"
+      },
+      "test": {
+       "evidence": [
+        "test-02224d1f38b54894a4d8e424f201e87a"
+       ],
+       "outcome": "passed",
+       "rationale": "Passed: test_shop::test_charges_the_card",
+       "recorded_at": "2026-11-24T09:48:28.097775+00:00",
+       "state": "passed"
+      }
+     },
+     "rules": [
+      "can_retry"
+     ],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "step": "charge",
+     "text": "The Order Service shall charge the order total to the card.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "uncovered",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.charge-T",
+     "line": 71,
+     "results": {},
+     "rules": [
+      "can_retry"
+     ],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "uncovered",
+     "step": "charge",
+     "text": "The Order Service shall charge the order total to the card within 3s.",
+     "type": "performance",
+     "within_ms": 3000.0
+    },
+    {
+     "code": [],
+     "compiled_status": "not_met",
+     "conditions": [
+      "The card is declined"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.decline",
+     "line": 74,
+     "results": {
+      "test": {
+       "evidence": [
+        "test-bd18314ed1e74c958469c770c9e27000"
+       ],
+       "outcome": "failed",
+       "rationale": "Failed: test_shop::test_declined_card_is_refused",
+       "recorded_at": "2026-11-24T09:48:28.104969+00:00",
+       "state": "failed"
+      }
+     },
+     "rules": [],
+     "scenarios": [
+      "RetryThenPay",
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "step": "decline",
+     "text": "If the card is declined, the Order Service shall report the decline reason.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "not_met",
+     "conditions": [
+      "The card is declined",
+      "The customer has payment attempts left"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.retry",
+     "line": 76,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "RetryThenPay",
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "step": "retry",
+     "text": "If the card is declined and the customer has payment attempts left, the Web App shall ask for another payment method.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "not_met",
+     "conditions": [
+      "The card is declined"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.release",
+     "line": 78,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "step": "release",
+     "text": "If the card is declined, the Order Service shall release the reserved stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "not_met",
+     "conditions": [
+      "The card is declined"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.fail",
+     "line": 79,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "step": "fail",
+     "text": "If the card is declined, the Order Service shall mark the order as failed.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "simulated",
+     "conditions": [
+      "The gateway does not answer within 3 seconds"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.release_t",
+     "line": 83,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "GatewayDown"
+     ],
+     "status": "simulated",
+     "step": "release_t",
+     "text": "If the gateway does not answer within 3 seconds, the Order Service shall release the reserved stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "simulated",
+     "conditions": [
+      "The gateway does not answer within 3 seconds"
+     ],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.fail_t",
+     "line": 85,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "GatewayDown"
+     ],
+     "status": "simulated",
+     "step": "fail_t",
+     "text": "If the gateway does not answer within 3 seconds, the Order Service shall mark the order as failed and ask the customer to try later.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.paid",
+     "line": 88,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "step": "paid",
+     "text": "The Payment Gateway shall confirm the payment.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.email",
+     "line": 89,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "step": "email",
+     "text": "The Order Service shall request an order confirmation email.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "pending",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.send",
+     "line": 90,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "pending",
+     "step": "send",
+     "text": "The Mailer shall send the order confirmation email.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "uncovered",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.send-T",
+     "line": 90,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "uncovered",
+     "step": "send",
+     "text": "The Mailer shall send the order confirmation email within 60s.",
+     "type": "performance",
+     "within_ms": 60000.0
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.number",
+     "line": 91,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "step": "number",
+     "text": "The Order Service shall return the order number.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "compiled_status": "met",
+     "conditions": [],
+     "flow": "PlaceOrder",
+     "id": "FR-PlaceOrder.show",
+     "line": 92,
+     "results": {},
+     "rules": [],
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "step": "show",
+     "text": "The Web App shall show the order confirmation page.",
+     "type": "functional"
+    }
+   ],
+   "revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+   "rules": [
+    {
+     "id": "total_ok",
+     "text": "An order total must be greater than zero.",
+     "when": "Cart.total > 0"
+    },
+    {
+     "id": "stock_ok",
+     "text": "Every item in the cart must be in stock.",
+     "when": "Stock.free >= Cart.qty"
+    },
+    {
+     "id": "can_retry",
+     "text": "A customer may try at most 3 payments per order.",
+     "when": "Order.attempts < 3"
+    },
+    {
+     "id": "token_only",
+     "text": "Card numbers are never stored, only the gateway token.",
+     "when": null
+    }
+   ],
+   "runs": [
+    {
+     "expectations": [
+      {
+       "actual": "Paid",
+       "expect": "Paid",
+       "held": true
+      },
+      {
+       "expect": "Order.status == PAID",
+       "held": true
+      },
+      {
+       "expect": "Stock.reserved == Cart.qty",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "Paid",
+     "passed": true,
+     "rules_evaluated": [
+      "can_retry",
+      "stock_ok",
+      "total_ok"
+     ],
+     "scenario": "HappyPath",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 15000
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 10,
+       "on_hand": 10,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "NONE",
+         "path": "Order.status",
+         "to": "PENDING"
+        },
+        {
+         "from": 0,
+         "path": "Order.total",
+         "to": 15000
+        }
+       ],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "create",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 0,
+         "path": "Stock.reserved",
+         "to": 2
+        },
+        {
+         "from": 10,
+         "path": "Stock.free",
+         "to": 8
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "reserve",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": "approved",
+       "changes": [
+        {
+         "from": 0,
+         "path": "Order.attempts",
+         "to": 1
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "PENDING",
+         "path": "Order.status",
+         "to": "PAID"
+        },
+        {
+         "from": 0,
+         "path": "Order.charged",
+         "to": 1
+        }
+       ],
+       "from": "Payments",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "paid",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "email",
+       "to": "Mailer",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Mailer",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "send",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "number",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "show",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "outcome": "Paid",
+       "type": "end"
+      }
+     ]
+    },
+    {
+     "expectations": [
+      {
+       "actual": "EmptyCart",
+       "expect": "EmptyCart",
+       "held": true
+      },
+      {
+       "expect": "Order.status == NONE",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "EmptyCart",
+     "passed": true,
+     "rules_evaluated": [
+      "total_ok"
+     ],
+     "scenario": "EmptyCart",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 0
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 10,
+       "on_hand": 10,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 0
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": true
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 0
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "refuse",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "outcome": "EmptyCart",
+       "type": "end"
+      }
+     ]
+    },
+    {
+     "expectations": [
+      {
+       "actual": "OutOfStock",
+       "expect": "OutOfStock",
+       "held": true
+      },
+      {
+       "expect": "Order.status == CANCELLED",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "OutOfStock",
+     "passed": true,
+     "rules_evaluated": [
+      "stock_ok",
+      "total_ok"
+     ],
+     "scenario": "OutOfStock",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 15000
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 1,
+       "on_hand": 1,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 1,
+         "on_hand": 1,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "NONE",
+         "path": "Order.status",
+         "to": "PENDING"
+        },
+        {
+         "from": 0,
+         "path": "Order.total",
+         "to": 15000
+        }
+       ],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 1,
+         "on_hand": 1,
+         "reserved": 0
+        }
+       },
+       "step": "create",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "type": "decision",
+       "value": true
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "PENDING",
+         "path": "Order.status",
+         "to": "CANCELLED"
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "CANCELLED",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 1,
+         "on_hand": 1,
+         "reserved": 0
+        }
+       },
+       "step": "cancel",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "CANCELLED",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 1,
+         "on_hand": 1,
+         "reserved": 0
+        }
+       },
+       "step": "show_stock",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "outcome": "OutOfStock",
+       "type": "end"
+      }
+     ]
+    },
+    {
+     "expectations": [
+      {
+       "actual": "Paid",
+       "expect": "Paid",
+       "held": true
+      },
+      {
+       "expect": "Order.attempts == 2",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "Paid",
+     "passed": true,
+     "rules_evaluated": [
+      "can_retry",
+      "stock_ok",
+      "total_ok"
+     ],
+     "scenario": "RetryThenPay",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 15000
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 10,
+       "on_hand": 10,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "NONE",
+         "path": "Order.status",
+         "to": "PENDING"
+        },
+        {
+         "from": 0,
+         "path": "Order.total",
+         "to": 15000
+        }
+       ],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "create",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 0,
+         "path": "Stock.reserved",
+         "to": 2
+        },
+        {
+         "from": 10,
+         "path": "Stock.free",
+         "to": 8
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "reserve",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "changes": [
+        {
+         "from": 0,
+         "path": "Order.attempts",
+         "to": 1
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "label": "The card is declined",
+       "step": "charge",
+       "type": "answer"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "decline",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "can_retry",
+       "label": "The customer has payment attempts left",
+       "type": "decision",
+       "value": true
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "retry",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "step": "charge",
+       "type": "goto"
+      },
+      {
+       "answer": "approved",
+       "changes": [
+        {
+         "from": 1,
+         "path": "Order.attempts",
+         "to": 2
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "PENDING",
+         "path": "Order.status",
+         "to": "PAID"
+        },
+        {
+         "from": 0,
+         "path": "Order.charged",
+         "to": 1
+        }
+       ],
+       "from": "Payments",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "paid",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "email",
+       "to": "Mailer",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Mailer",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "send",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "number",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 1,
+         "status": "PAID",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "show",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "outcome": "Paid",
+       "type": "end"
+      }
+     ]
+    },
+    {
+     "expectations": [
+      {
+       "actual": "PaymentFailed",
+       "expect": "PaymentFailed",
+       "held": true
+      },
+      {
+       "expect": "Stock.reserved == 0",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "PaymentFailed",
+     "passed": true,
+     "rules_evaluated": [
+      "can_retry",
+      "stock_ok",
+      "total_ok"
+     ],
+     "scenario": "ThreeDeclines",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 15000
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 10,
+       "on_hand": 10,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "NONE",
+         "path": "Order.status",
+         "to": "PENDING"
+        },
+        {
+         "from": 0,
+         "path": "Order.total",
+         "to": 15000
+        }
+       ],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "create",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 0,
+         "path": "Stock.reserved",
+         "to": 2
+        },
+        {
+         "from": 10,
+         "path": "Stock.free",
+         "to": 8
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "reserve",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "changes": [
+        {
+         "from": 0,
+         "path": "Order.attempts",
+         "to": 1
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "label": "The card is declined",
+       "step": "charge",
+       "type": "answer"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "decline",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "can_retry",
+       "label": "The customer has payment attempts left",
+       "type": "decision",
+       "value": true
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "retry",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "step": "charge",
+       "type": "goto"
+      },
+      {
+       "answer": "declined",
+       "changes": [
+        {
+         "from": 1,
+         "path": "Order.attempts",
+         "to": 2
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "label": "The card is declined",
+       "step": "charge",
+       "type": "answer"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "decline",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "can_retry",
+       "label": "The customer has payment attempts left",
+       "type": "decision",
+       "value": true
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 2,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "retry",
+       "to": "Customer",
+       "type": "step"
+      },
+      {
+       "step": "charge",
+       "type": "goto"
+      },
+      {
+       "answer": "declined",
+       "changes": [
+        {
+         "from": 2,
+         "path": "Order.attempts",
+         "to": 3
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 3,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": "declined",
+       "label": "The card is declined",
+       "step": "charge",
+       "type": "answer"
+      },
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 3,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "decline",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "can_retry",
+       "label": "The customer has payment attempts left",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 2,
+         "path": "Stock.reserved",
+         "to": 0
+        },
+        {
+         "from": 8,
+         "path": "Stock.free",
+         "to": 10
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 3,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "release",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "PENDING",
+         "path": "Order.status",
+         "to": "FAILED"
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 3,
+         "charged": 0,
+         "status": "FAILED",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "fail",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "outcome": "PaymentFailed",
+       "type": "end"
+      }
+     ]
+    },
+    {
+     "expectations": [
+      {
+       "actual": "GatewayDown",
+       "expect": "GatewayDown",
+       "held": true
+      },
+      {
+       "expect": "Order.charged == 0",
+       "held": true
+      }
+     ],
+     "flow": "PlaceOrder",
+     "outcome": "GatewayDown",
+     "passed": true,
+     "rules_evaluated": [
+      "can_retry",
+      "stock_ok",
+      "total_ok"
+     ],
+     "scenario": "GatewayDown",
+     "start": {
+      "Cart": {
+       "qty": 2,
+       "total": 15000
+      },
+      "Order": {
+       "attempts": 0,
+       "charged": 0,
+       "status": "NONE",
+       "total": 0
+      },
+      "Session": {
+       "signed_in": true
+      },
+      "Stock": {
+       "free": 10,
+       "on_hand": 10,
+       "reserved": 0
+      }
+     },
+     "stop": null,
+     "trace": [
+      {
+       "answer": null,
+       "changes": [],
+       "from": "Customer",
+       "policies": [
+        {
+         "id": "signed_in_only",
+         "value": true
+        }
+       ],
+       "rules": [
+        {
+         "id": "token_only",
+         "value": null
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "NONE",
+         "total": 0
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "submit",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "expression": "not total_ok",
+       "label": "The cart total is zero",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "NONE",
+         "path": "Order.status",
+         "to": "PENDING"
+        },
+        {
+         "from": 0,
+         "path": "Order.total",
+         "to": 15000
+        }
+       ],
+       "from": "WebApp",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "create",
+       "to": "Orders",
+       "type": "step"
+      },
+      {
+       "expression": "not stock_ok",
+       "label": "An item is out of stock",
+       "type": "decision",
+       "value": false
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 0,
+         "path": "Stock.reserved",
+         "to": 2
+        },
+        {
+         "from": 10,
+         "path": "Stock.free",
+         "to": 8
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 0,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "reserve",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": "timeout",
+       "changes": [
+        {
+         "from": 0,
+         "path": "Order.attempts",
+         "to": 1
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [
+        {
+         "id": "can_retry",
+         "value": true
+        }
+       ],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 8,
+         "on_hand": 10,
+         "reserved": 2
+        }
+       },
+       "step": "charge",
+       "to": "Payments",
+       "type": "step"
+      },
+      {
+       "answer": "timeout",
+       "label": "The gateway does not answer within 3 seconds",
+       "step": "charge",
+       "type": "answer"
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": 2,
+         "path": "Stock.reserved",
+         "to": 0
+        },
+        {
+         "from": 8,
+         "path": "Stock.free",
+         "to": 10
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "PENDING",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "release_t",
+       "to": "Inventory",
+       "type": "step"
+      },
+      {
+       "answer": null,
+       "changes": [
+        {
+         "from": "PENDING",
+         "path": "Order.status",
+         "to": "FAILED"
+        }
+       ],
+       "from": "Orders",
+       "policies": [],
+       "rules": [],
+       "state": {
+        "Cart": {
+         "qty": 2,
+         "total": 15000
+        },
+        "Order": {
+         "attempts": 1,
+         "charged": 0,
+         "status": "FAILED",
+         "total": 15000
+        },
+        "Session": {
+         "signed_in": true
+        },
+        "Stock": {
+         "free": 10,
+         "on_hand": 10,
+         "reserved": 0
+        }
+       },
+       "step": "fail_t",
+       "to": "WebApp",
+       "type": "step"
+      },
+      {
+       "outcome": "GatewayDown",
+       "type": "end"
+      }
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "answers": {},
+     "expects": [
+      "Order.status == PAID",
+      "Stock.reserved == Cart.qty"
+     ],
+     "flow": "PlaceOrder",
+     "given": [],
+     "id": "HappyPath",
+     "outcome": "Paid",
+     "title": "Customer pays on the first try",
+     "using": null
+    },
+    {
+     "answers": {},
+     "expects": [
+      "Order.status == NONE"
+     ],
+     "flow": "PlaceOrder",
+     "given": [
+      {
+       "expression": "0",
+       "path": "Cart.total"
+      }
+     ],
+     "id": "EmptyCart",
+     "outcome": "EmptyCart",
+     "title": "Customer tries to pay for an empty cart",
+     "using": null
+    },
+    {
+     "answers": {},
+     "expects": [
+      "Order.status == CANCELLED"
+     ],
+     "flow": "PlaceOrder",
+     "given": [],
+     "id": "OutOfStock",
+     "outcome": "OutOfStock",
+     "title": "An item runs out before payment",
+     "using": "LowStock"
+    },
+    {
+     "answers": {
+      "charge": [
+       "declined",
+       "approved"
+      ]
+     },
+     "expects": [
+      "Order.attempts == 2"
+     ],
+     "flow": "PlaceOrder",
+     "given": [],
+     "id": "RetryThenPay",
+     "outcome": "Paid",
+     "title": "First card is declined, the second works",
+     "using": null
+    },
+    {
+     "answers": {
+      "charge": [
+       "declined",
+       "declined",
+       "declined"
+      ]
+     },
+     "expects": [
+      "Stock.reserved == 0"
+     ],
+     "flow": "PlaceOrder",
+     "given": [],
+     "id": "ThreeDeclines",
+     "outcome": "PaymentFailed",
+     "title": "Every card is declined",
+     "using": null
+    },
+    {
+     "answers": {
+      "charge": [
+       "timeout"
+      ]
+     },
+     "expects": [
+      "Order.charged == 0"
+     ],
+     "flow": "PlaceOrder",
+     "given": [],
+     "id": "GatewayDown",
+     "outcome": "GatewayDown",
+     "title": "The gateway does not answer",
+     "using": null
+    }
+   ],
+   "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+   },
+   "system": {
+    "name": "ShopLite Checkout",
+    "purpose": "Let a customer pay for the items in their cart and receive an order confirmation.",
+    "version": "0.2"
+   },
+   "verify": [
+    {
+     "evidence": "e2e/checkout.spec: pays and confirms",
+     "method": "test",
+     "result": "passed",
+     "target": "HappyPath"
+    },
+    {
+     "evidence": "e2e/checkout.spec: out of stock",
+     "method": "test",
+     "result": "passed",
+     "target": "OutOfStock"
+    },
+    {
+     "evidence": "e2e/checkout.spec: declined three times",
+     "method": "test",
+     "result": "failed",
+     "target": "ThreeDeclines"
+    },
+    {
+     "evidence": "Mail delivery dashboard, p95 under 60s",
+     "method": "monitor",
+     "result": "pending",
+     "target": "FR-PlaceOrder.send"
+    },
+    {
+     "evidence": "Payment code review, PR 412",
+     "method": "review",
+     "result": "passed",
+     "target": "charge_once"
+    }
+   ]
+  },
+  "current_revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+  "id": "shoplite-checkout",
+  "recorded_at": "2026-11-24T09:48:27.998837+00:00",
+  "recorded_by": "local",
+  "review": {},
+  "revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+  "source": "# Flowspec 0.2 example: an online shop checkout\n\nsystem \"ShopLite Checkout\"\nversion 0.2\npurpose \"Let a customer pay for the items in their cart and receive an order confirmation.\"\n\n# ---------- Structure ----------\nactor Customer   person    \"Customer\"         \"Shopper buying items from the store\"\nactor WebApp     ui        \"Web App\"          \"Storefront the customer uses\"\nactor Orders     service   \"Order Service\"    \"Creates and tracks orders\"\nactor Inventory  service   \"Inventory\"        \"Knows and reserves stock\"\nactor Payments   external  \"Payment Gateway\"  \"Third party that charges cards\"\nactor Mailer     service   \"Mailer\"           \"Sends transactional email\"\n\nentity Session \"The customer's login session\"\n  signed_in : bool = true\n\nentity Cart \"Items the customer wants to buy\"\n  qty   : number = 2\n  total : money = 15000\n\nentity Stock \"Stock for the items in the cart\"\n  on_hand  : number = 10\n  reserved : number = 0\n  free     : number := Stock.on_hand - Stock.reserved\n\nentity Order \"A customer's purchase\"\n  status   : NONE | PENDING | PAID | FAILED | CANCELLED = NONE\n  status moves NONE -> PENDING\n  status moves PENDING -> PAID | FAILED | CANCELLED\n  total    : money = 0\n  attempts : number = 0\n  charged  : number = 0\n\n# ---------- Constraints ----------\nrule total_ok    \"An order total must be greater than zero.\"          when Cart.total > 0\nrule stock_ok    \"Every item in the cart must be in stock.\"            when Stock.free >= Cart.qty\nrule can_retry   \"A customer may try at most 3 payments per order.\"    when Order.attempts < 3\nrule token_only  \"Card numbers are never stored, only the gateway token.\"\n\npolicy signed_in_only \"Only a signed-in customer can check out.\"  for Customer when Session.signed_in\n\ninvariant no_oversell  \"Reserved stock never exceeds stock on hand.\"  when Stock.reserved <= Stock.on_hand\ninvariant charge_once  \"A card is charged at most once per order.\"    when Order.charged <= 1\n\nquality Q1 performance   \"95% of checkouts complete within 5 seconds.\"\nquality Q2 availability  \"Checkout is available 99.9% of each month.\"\n\nquestion OQ1 \"Do we keep the cart when an order is cancelled?\"\n\n# ---------- Contracts ----------\nendpoint POST /checkout starts PlaceOrder | Paid 201 | EmptyCart 422 | OutOfStock 409 | PaymentFailed 402 | GatewayDown 503\n\n# ---------- Behaviour ----------\nflow PlaceOrder \"Place an order\"\n  trigger \"the Customer clicks Pay on the cart page\"\n  pre \"the cart page is open\"\n\n  submit:  Customer -> WebApp   : submit the cart and payment details | rule token_only\n  if not total_ok \"The cart total is zero\"\n    refuse: WebApp -> Customer  : explain that an empty cart cannot be paid\n    end EmptyCart \"No order is created\"\n\n  create:  WebApp -> Orders     : create an order from the cart | Order.status = PENDING | Order.total = Cart.total\n  if not stock_ok \"An item is out of stock\"\n    cancel:     Orders -> WebApp    : cancel the order | Order.status = CANCELLED\n    show_stock: WebApp -> Customer  : show which items are out of stock\n    end OutOfStock \"No order is placed and no money is taken\"\n\n  reserve: Orders -> Inventory  : reserve stock for every item | Stock.reserved += Cart.qty | within 1s\n  charge:  Orders -> Payments   : charge the order total to the card | Order.attempts += 1 | await approved, declined, timeout | within 3s | rule can_retry\n\n  on declined \"The card is declined\"\n    decline: Orders -> WebApp   : report the decline reason\n    if can_retry \"The customer has payment attempts left\"\n      retry: WebApp -> Customer : ask for another payment method\n      goto charge\n    release: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\n    fail:    Orders -> WebApp    : mark the order as failed | Order.status = FAILED\n    end PaymentFailed \"The order is failed and the stock is released\"\n\n  on timeout \"The gateway does not answer within 3 seconds\"\n    release_t: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\n    question OQ2 \"Should a timed-out charge be checked with the gateway before the order is failed?\"\n    fail_t:    Orders -> WebApp    : mark the order as failed and ask the customer to try later | Order.status = FAILED\n    end GatewayDown \"The order is failed, no money is taken and the stock is released\"\n\n  paid:    Payments -> Orders   : confirm the payment | Order.status = PAID | Order.charged += 1\n  email:   Orders -> Mailer     : request an order confirmation email\n  send:    Mailer -> Customer   : send the order confirmation email | within 60s\n  number:  Orders -> WebApp     : return the order number\n  show:    WebApp -> Customer   : show the order confirmation page\n  end Paid \"The order is paid, stock is reserved and the customer has a confirmation\"\n\n# ---------- Examples ----------\nfixture LowStock\n  Stock.on_hand = 1\n\nscenario HappyPath \"Customer pays on the first try\"\n  expect Paid\n  expect Order.status == PAID\n  expect Stock.reserved == Cart.qty\n\nscenario EmptyCart \"Customer tries to pay for an empty cart\"\n  given Cart.total = 0\n  expect EmptyCart\n  expect Order.status == NONE\n\nscenario OutOfStock \"An item runs out before payment\"\n  using LowStock\n  expect OutOfStock\n  expect Order.status == CANCELLED\n\nscenario RetryThenPay \"First card is declined, the second works\"\n  answer charge = declined, approved\n  expect Paid\n  expect Order.attempts == 2\n\nscenario ThreeDeclines \"Every card is declined\"\n  answer charge = declined, declined, declined\n  expect PaymentFailed\n  expect Stock.reserved == 0\n\nscenario GatewayDown \"The gateway does not answer\"\n  answer charge = timeout\n  expect GatewayDown\n  expect Order.charged == 0\n\n# ---------- Evidence (normally written by CI) ----------\nverify HappyPath      test     \"e2e/checkout.spec: pays and confirms\"     passed\nverify OutOfStock     test     \"e2e/checkout.spec: out of stock\"          passed\nverify ThreeDeclines  test     \"e2e/checkout.spec: declined three times\"  failed\nverify FR-PlaceOrder.send  monitor  \"Mail delivery dashboard, p95 under 60s\"  pending\nverify charge_once    review   \"Payment code review, PR 412\"              passed\n",
+  "state": "approved",
+  "title": "ShopLite Checkout",
+  "updated_at": "2026-11-24T09:48:27.998837+00:00",
+  "updated_by": "local"
+ },
+ "message": "Request was successful",
+ "status": "success"
+}

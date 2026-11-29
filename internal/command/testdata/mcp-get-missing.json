@@ -1,0 +1,13 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Error executing tool get_spec: No spec called nothing-here",
+    "type": "text"
+   }
+  ],
+  "isError": true
+ }
+}

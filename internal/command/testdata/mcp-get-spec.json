@@ -1,0 +1,295 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "{\n  \"id\": \"shoplite-checkout\",\n  \"title\": \"ShopLite Checkout\",\n  \"state\": \"draft\",\n  \"revision\": \"90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5\",\n  \"approved_revision\": null,\n  \"ok\": true,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"met\": 10,\n    \"not_met\": 4,\n    \"pending\": 1,\n    \"simulated\": 3,\n    \"uncovered\": 0\n  },\n  \"counts\": {\n    \"requirements\": 18,\n    \"scenarios\": 6,\n    \"endpoints\": 1,\n    \"questions\": 2\n  },\n  \"questions\": [\n    {\n      \"id\": \"OQ1\",\n      \"text\": \"Do we keep the cart when an order is cancelled?\",\n      \"flow\": null,\n      \"after\": null\n    },\n    {\n      \"id\": \"OQ2\",\n      \"text\": \"Should a timed-out charge be checked with the gateway before the order is failed?\",\n      \"flow\": \"PlaceOrder\",\n      \"after\": \"release_t\"\n    }\n  ],\n  \"link\": \"https://app.sourceant.ai/requirements/shoplite-checkout\",\n  \"document\": \"https://app.sourceant.ai/requirements/shoplite-checkout#document\",\n  \"next\": \"Open the link to read and approve it.\",\n  \"source\": \"# Flowspec 0.2 example: an online shop checkout\\n\\nsystem \\\"ShopLite Checkout\\\"\\nversion 0.2\\npurpose \\\"Let a customer pay for the items in their cart and receive an order confirmation.\\\"\\n\\n# ---------- Structure ----------\\nactor Customer   person    \\\"Customer\\\"         \\\"Shopper buying items from the store\\\"\\nactor WebApp     ui        \\\"Web App\\\"          \\\"Storefront the customer uses\\\"\\nactor Orders     service   \\\"Order Service\\\"    \\\"Creates and tracks orders\\\"\\nactor Inventory  service   \\\"Inventory\\\"        \\\"Knows and reserves stock\\\"\\nactor Payments   external  \\\"Payment Gateway\\\"  \\\"Third party that charges cards\\\"\\nactor Mailer     service   \\\"Mailer\\\"           \\\"Sends transactional email\\\"\\n\\nentity Session \\\"The customer's login session\\\"\\n  signed_in : bool = true\\n\\nentity Cart \\\"Items the customer wants to buy\\\"\\n  qty   : number = 2\\n  total : money = 15000\\n\\nentity Stock \\\"Stock for the items in the cart\\\"\\n  on_hand  : number = 10\\n  reserved : number = 0\\n  free     : number := Stock.on_hand - Stock.reserved\\n\\nentity Order \\\"A customer's purchase\\\"\\n  status   : NONE | PENDING | PAID | FAILED | CANCELLED = NONE\\n  status moves NONE -> PENDING\\n  status moves PENDING -> PAID | FAILED | CANCELLED\\n  total    : money = 0\\n  attempts : number = 0\\n  charged  : number = 0\\n\\n# ---------- Constraints ----------\\nrule total_ok    \\\"An order total must be greater than zero.\\\"          when Cart.total > 0\\nrule stock_ok    \\\"Every item in the cart must be in stock.\\\"            when Stock.free >= Cart.qty\\nrule can_retry   \\\"A customer may try at most 3 payments per order.\\\"    when Order.attempts < 3\\nrule token_only  \\\"Card numbers are never stored, only the gateway token.\\\"\\n\\npolicy signed_in_only \\\"Only a signed-in customer can check out.\\\"  for Customer when Session.signed_in\\n\\ninvariant no_oversell  \\\"Reserved stock never exceeds stock on hand.\\\"  when Stock.reserved <= Stock.on_hand\\ninvariant charge_once  \\\"A card is charged at most once per order.\\\"    when Order.charged <= 1\\n\\nquality Q1 performance   \\\"95% of checkouts complete within 5 seconds.\\\"\\nquality Q2 availability  \\\"Checkout is available 99.9% of each month.\\\"\\n\\nquestion OQ1 \\\"Do we keep the cart when an order is cancelled?\\\"\\n\\n# ---------- Contracts ----------\\nendpoint POST /checkout starts PlaceOrder | Paid 201 | EmptyCart 422 | OutOfStock 409 | PaymentFailed 402 | GatewayDown 503\\n\\n# ---------- Behaviour ----------\\nflow PlaceOrder \\\"Place an order\\\"\\n  trigger \\\"the Customer clicks Pay on the cart page\\\"\\n  pre \\\"the cart page is open\\\"\\n\\n  submit:  Customer -> WebApp   : submit the cart and payment details | rule token_only\\n  if not total_ok \\\"The cart total is zero\\\"\\n    refuse: WebApp -> Customer  : explain that an empty cart cannot be paid\\n    end EmptyCart \\\"No order is created\\\"\\n\\n  create:  WebApp -> Orders     : create an order from the cart | Order.status = PENDING | Order.total = Cart.total\\n  if not stock_ok \\\"An item is out of stock\\\"\\n    cancel:     Orders -> WebApp    : cancel the order | Order.status = CANCELLED\\n    show_stock: WebApp -> Customer  : show which items are out of stock\\n    end OutOfStock \\\"No order is placed and no money is taken\\\"\\n\\n  reserve: Orders -> Inventory  : reserve stock for every item | Stock.reserved += Cart.qty | within 1s\\n  charge:  Orders -> Payments   : charge the order total to the card | Order.attempts += 1 | await approved, declined, timeout | within 3s | rule can_retry\\n\\n  on declined \\\"The card is declined\\\"\\n    decline: Orders -> WebApp   : report the decline reason\\n    if can_retry \\\"The customer has payment attempts left\\\"\\n      retry: WebApp -> Customer : ask for another payment method\\n      goto charge\\n    release: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\\n    fail:    Orders -> WebApp    : mark the order as failed | Order.status = FAILED\\n    end PaymentFailed \\\"The order is failed and the stock is released\\\"\\n\\n  on timeout \\\"The gateway does not answer within 3 seconds\\\"\\n    release_t: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\\n    question OQ2 \\\"Should a timed-out charge be checked with the gateway before the order is failed?\\\"\\n    fail_t:    Orders -> WebApp    : mark the order as failed and ask the customer to try later | Order.status = FAILED\\n    end GatewayDown \\\"The order is failed, no money is taken and the stock is released\\\"\\n\\n  paid:    Payments -> Orders   : confirm the payment | Order.status = PAID | Order.charged += 1\\n  email:   Orders -> Mailer     : request an order confirmation email\\n  send:    Mailer -> Customer   : send the order confirmation email | within 60s\\n  number:  Orders -> WebApp     : return the order number\\n  show:    WebApp -> Customer   : show the order confirmation page\\n  end Paid \\\"The order is paid, stock is reserved and the customer has a confirmation\\\"\\n\\n# ---------- Examples ----------\\nfixture LowStock\\n  Stock.on_hand = 1\\n\\nscenario HappyPath \\\"Customer pays on the first try\\\"\\n  expect Paid\\n  expect Order.status == PAID\\n  expect Stock.reserved == Cart.qty\\n\\nscenario EmptyCart \\\"Customer tries to pay for an empty cart\\\"\\n  given Cart.total = 0\\n  expect EmptyCart\\n  expect Order.status == NONE\\n\\nscenario OutOfStock \\\"An item runs out before payment\\\"\\n  using LowStock\\n  expect OutOfStock\\n  expect Order.status == CANCELLED\\n\\nscenario RetryThenPay \\\"First card is declined, the second works\\\"\\n  answer charge = declined, approved\\n  expect Paid\\n  expect Order.attempts == 2\\n\\nscenario ThreeDeclines \\\"Every card is declined\\\"\\n  answer charge = declined, declined, declined\\n  expect PaymentFailed\\n  expect Stock.reserved == 0\\n\\nscenario GatewayDown \\\"The gateway does not answer\\\"\\n  answer charge = timeout\\n  expect GatewayDown\\n  expect Order.charged == 0\\n\\n# ---------- Evidence (normally written by CI) ----------\\nverify HappyPath      test     \\\"e2e/checkout.spec: pays and confirms\\\"     passed\\nverify OutOfStock     test     \\\"e2e/checkout.spec: out of stock\\\"          passed\\nverify ThreeDeclines  test     \\\"e2e/checkout.spec: declined three times\\\"  failed\\nverify FR-PlaceOrder.send  monitor  \\\"Mail delivery dashboard, p95 under 60s\\\"  pending\\nverify charge_once    review   \\\"Payment code review, PR 412\\\"              passed\\n\",\n  \"requirements\": [\n    {\n      \"id\": \"FR-PlaceOrder.submit\",\n      \"type\": \"functional\",\n      \"text\": \"The Web App shall let the Customer submit the cart and payment details.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"EmptyCart\",\n        \"OutOfStock\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.refuse\",\n      \"type\": \"functional\",\n      \"text\": \"If the cart total is zero, the Web App shall explain that an empty cart cannot be paid.\",\n      \"status\": \"simulated\",\n      \"scenarios\": [\n        \"EmptyCart\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.create\",\n      \"type\": \"functional\",\n      \"text\": \"The Web App shall create an order from the cart.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"OutOfStock\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.cancel\",\n      \"type\": \"functional\",\n      \"text\": \"If an item is out of stock, the Order Service shall cancel the order.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"OutOfStock\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.show_stock\",\n      \"type\": \"functional\",\n      \"text\": \"If an item is out of stock, the Web App shall show which items are out of stock.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"OutOfStock\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.reserve\",\n      \"type\": \"functional\",\n      \"text\": \"The Order Service shall reserve stock for every item.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.reserve-T\",\n      \"type\": \"performance\",\n      \"text\": \"The Order Service shall reserve stock for every item within 1s.\",\n      \"status\": \"uncovered\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.charge\",\n      \"type\": \"functional\",\n      \"text\": \"The Order Service shall charge the order total to the card.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.charge-T\",\n      \"type\": \"performance\",\n      \"text\": \"The Order Service shall charge the order total to the card within 3s.\",\n      \"status\": \"uncovered\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\",\n        \"ThreeDeclines\",\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.decline\",\n      \"type\": \"functional\",\n      \"text\": \"If the card is declined, the Order Service shall report the decline reason.\",\n      \"status\": \"not_met\",\n      \"scenarios\": [\n        \"RetryThenPay\",\n        \"ThreeDeclines\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.retry\",\n      \"type\": \"functional\",\n      \"text\": \"If the card is declined and the customer has payment attempts left, the Web App shall ask for another payment method.\",\n      \"status\": \"not_met\",\n      \"scenarios\": [\n        \"RetryThenPay\",\n        \"ThreeDeclines\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.release\",\n      \"type\": \"functional\",\n      \"text\": \"If the card is declined, the Order Service shall release the reserved stock.\",\n      \"status\": \"not_met\",\n      \"scenarios\": [\n        \"ThreeDeclines\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.fail\",\n      \"type\": \"functional\",\n      \"text\": \"If the card is declined, the Order Service shall mark the order as failed.\",\n      \"status\": \"not_met\",\n      \"scenarios\": [\n        \"ThreeDeclines\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.release_t\",\n      \"type\": \"functional\",\n      \"text\": \"If the gateway does not answer within 3 seconds, the Order Service shall release the reserved stock.\",\n      \"status\": \"simulated\",\n      \"scenarios\": [\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.fail_t\",\n      \"type\": \"functional\",\n      \"text\": \"If the gateway does not answer within 3 seconds, the Order Service shall mark the order as failed and ask the customer to try later.\",\n      \"status\": \"simulated\",\n      \"scenarios\": [\n        \"GatewayDown\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.paid\",\n      \"type\": \"functional\",\n      \"text\": \"The Payment Gateway shall confirm the payment.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.email\",\n      \"type\": \"functional\",\n      \"text\": \"The Order Service shall request an order confirmation email.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.send\",\n      \"type\": \"functional\",\n      \"text\": \"The Mailer shall send the order confirmation email.\",\n      \"status\": \"pending\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.send-T\",\n      \"type\": \"performance\",\n      \"text\": \"The Mailer shall send the order confirmation email within 60s.\",\n      \"status\": \"uncovered\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.number\",\n      \"type\": \"functional\",\n      \"text\": \"The Order Service shall return the order number.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    },\n    {\n      \"id\": \"FR-PlaceOrder.show\",\n      \"type\": \"functional\",\n      \"text\": \"The Web App shall show the order confirmation page.\",\n      \"status\": \"met\",\n      \"scenarios\": [\n        \"HappyPath\",\n        \"RetryThenPay\"\n      ],\n      \"code\": []\n    }\n  ],\n  \"findings\": []\n}",
+    "type": "text"
+   }
+  ],
+  "isError": false,
+  "structuredContent": {
+   "approved_revision": null,
+   "counts": {
+    "endpoints": 1,
+    "questions": 2,
+    "requirements": 18,
+    "scenarios": 6
+   },
+   "diagnostics": [],
+   "document": "https://app.sourceant.ai/requirements/shoplite-checkout#document",
+   "findings": [],
+   "id": "shoplite-checkout",
+   "link": "https://app.sourceant.ai/requirements/shoplite-checkout",
+   "next": "Open the link to read and approve it.",
+   "ok": true,
+   "questions": [
+    {
+     "after": null,
+     "flow": null,
+     "id": "OQ1",
+     "text": "Do we keep the cart when an order is cancelled?"
+    },
+    {
+     "after": "release_t",
+     "flow": "PlaceOrder",
+     "id": "OQ2",
+     "text": "Should a timed-out charge be checked with the gateway before the order is failed?"
+    }
+   ],
+   "requirements": [
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.submit",
+     "scenarios": [
+      "HappyPath",
+      "EmptyCart",
+      "OutOfStock",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "text": "The Web App shall let the Customer submit the cart and payment details.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.refuse",
+     "scenarios": [
+      "EmptyCart"
+     ],
+     "status": "simulated",
+     "text": "If the cart total is zero, the Web App shall explain that an empty cart cannot be paid.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.create",
+     "scenarios": [
+      "HappyPath",
+      "OutOfStock",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "text": "The Web App shall create an order from the cart.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.cancel",
+     "scenarios": [
+      "OutOfStock"
+     ],
+     "status": "met",
+     "text": "If an item is out of stock, the Order Service shall cancel the order.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.show_stock",
+     "scenarios": [
+      "OutOfStock"
+     ],
+     "status": "met",
+     "text": "If an item is out of stock, the Web App shall show which items are out of stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.reserve",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "text": "The Order Service shall reserve stock for every item.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.reserve-T",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "uncovered",
+     "text": "The Order Service shall reserve stock for every item within 1s.",
+     "type": "performance"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.charge",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "met",
+     "text": "The Order Service shall charge the order total to the card.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.charge-T",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay",
+      "ThreeDeclines",
+      "GatewayDown"
+     ],
+     "status": "uncovered",
+     "text": "The Order Service shall charge the order total to the card within 3s.",
+     "type": "performance"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.decline",
+     "scenarios": [
+      "RetryThenPay",
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "text": "If the card is declined, the Order Service shall report the decline reason.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.retry",
+     "scenarios": [
+      "RetryThenPay",
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "text": "If the card is declined and the customer has payment attempts left, the Web App shall ask for another payment method.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.release",
+     "scenarios": [
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "text": "If the card is declined, the Order Service shall release the reserved stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.fail",
+     "scenarios": [
+      "ThreeDeclines"
+     ],
+     "status": "not_met",
+     "text": "If the card is declined, the Order Service shall mark the order as failed.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.release_t",
+     "scenarios": [
+      "GatewayDown"
+     ],
+     "status": "simulated",
+     "text": "If the gateway does not answer within 3 seconds, the Order Service shall release the reserved stock.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.fail_t",
+     "scenarios": [
+      "GatewayDown"
+     ],
+     "status": "simulated",
+     "text": "If the gateway does not answer within 3 seconds, the Order Service shall mark the order as failed and ask the customer to try later.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.paid",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "text": "The Payment Gateway shall confirm the payment.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.email",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "text": "The Order Service shall request an order confirmation email.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.send",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "pending",
+     "text": "The Mailer shall send the order confirmation email.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.send-T",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "uncovered",
+     "text": "The Mailer shall send the order confirmation email within 60s.",
+     "type": "performance"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.number",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "text": "The Order Service shall return the order number.",
+     "type": "functional"
+    },
+    {
+     "code": [],
+     "id": "FR-PlaceOrder.show",
+     "scenarios": [
+      "HappyPath",
+      "RetryThenPay"
+     ],
+     "status": "met",
+     "text": "The Web App shall show the order confirmation page.",
+     "type": "functional"
+    }
+   ],
+   "revision": "90d44c6c67f4a9800b8850ced7cf7624e78db3a49a53a862ae68043bb2c998d5",
+   "source": "# Flowspec 0.2 example: an online shop checkout\n\nsystem \"ShopLite Checkout\"\nversion 0.2\npurpose \"Let a customer pay for the items in their cart and receive an order confirmation.\"\n\n# ---------- Structure ----------\nactor Customer   person    \"Customer\"         \"Shopper buying items from the store\"\nactor WebApp     ui        \"Web App\"          \"Storefront the customer uses\"\nactor Orders     service   \"Order Service\"    \"Creates and tracks orders\"\nactor Inventory  service   \"Inventory\"        \"Knows and reserves stock\"\nactor Payments   external  \"Payment Gateway\"  \"Third party that charges cards\"\nactor Mailer     service   \"Mailer\"           \"Sends transactional email\"\n\nentity Session \"The customer's login session\"\n  signed_in : bool = true\n\nentity Cart \"Items the customer wants to buy\"\n  qty   : number = 2\n  total : money = 15000\n\nentity Stock \"Stock for the items in the cart\"\n  on_hand  : number = 10\n  reserved : number = 0\n  free     : number := Stock.on_hand - Stock.reserved\n\nentity Order \"A customer's purchase\"\n  status   : NONE | PENDING | PAID | FAILED | CANCELLED = NONE\n  status moves NONE -> PENDING\n  status moves PENDING -> PAID | FAILED | CANCELLED\n  total    : money = 0\n  attempts : number = 0\n  charged  : number = 0\n\n# ---------- Constraints ----------\nrule total_ok    \"An order total must be greater than zero.\"          when Cart.total > 0\nrule stock_ok    \"Every item in the cart must be in stock.\"            when Stock.free >= Cart.qty\nrule can_retry   \"A customer may try at most 3 payments per order.\"    when Order.attempts < 3\nrule token_only  \"Card numbers are never stored, only the gateway token.\"\n\npolicy signed_in_only \"Only a signed-in customer can check out.\"  for Customer when Session.signed_in\n\ninvariant no_oversell  \"Reserved stock never exceeds stock on hand.\"  when Stock.reserved <= Stock.on_hand\ninvariant charge_once  \"A card is charged at most once per order.\"    when Order.charged <= 1\n\nquality Q1 performance   \"95% of checkouts complete within 5 seconds.\"\nquality Q2 availability  \"Checkout is available 99.9% of each month.\"\n\nquestion OQ1 \"Do we keep the cart when an order is cancelled?\"\n\n# ---------- Contracts ----------\nendpoint POST /checkout starts PlaceOrder | Paid 201 | EmptyCart 422 | OutOfStock 409 | PaymentFailed 402 | GatewayDown 503\n\n# ---------- Behaviour ----------\nflow PlaceOrder \"Place an order\"\n  trigger \"the Customer clicks Pay on the cart page\"\n  pre \"the cart page is open\"\n\n  submit:  Customer -> WebApp   : submit the cart and payment details | rule token_only\n  if not total_ok \"The cart total is zero\"\n    refuse: WebApp -> Customer  : explain that an empty cart cannot be paid\n    end EmptyCart \"No order is created\"\n\n  create:  WebApp -> Orders     : create an order from the cart | Order.status = PENDING | Order.total = Cart.total\n  if not stock_ok \"An item is out of stock\"\n    cancel:     Orders -> WebApp    : cancel the order | Order.status = CANCELLED\n    show_stock: WebApp -> Customer  : show which items are out of stock\n    end OutOfStock \"No order is placed and no money is taken\"\n\n  reserve: Orders -> Inventory  : reserve stock for every item | Stock.reserved += Cart.qty | within 1s\n  charge:  Orders -> Payments   : charge the order total to the card | Order.attempts += 1 | await approved, declined, timeout | within 3s | rule can_retry\n\n  on declined \"The card is declined\"\n    decline: Orders -> WebApp   : report the decline reason\n    if can_retry \"The customer has payment attempts left\"\n      retry: WebApp -> Customer : ask for another payment method\n      goto charge\n    release: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\n    fail:    Orders -> WebApp    : mark the order as failed | Order.status = FAILED\n    end PaymentFailed \"The order is failed and the stock is released\"\n\n  on timeout \"The gateway does not answer within 3 seconds\"\n    release_t: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty\n    question OQ2 \"Should a timed-out charge be checked with the gateway before the order is failed?\"\n    fail_t:    Orders -> WebApp    : mark the order as failed and ask the customer to try later | Order.status = FAILED\n    end GatewayDown \"The order is failed, no money is taken and the stock is released\"\n\n  paid:    Payments -> Orders   : confirm the payment | Order.status = PAID | Order.charged += 1\n  email:   Orders -> Mailer     : request an order confirmation email\n  send:    Mailer -> Customer   : send the order confirmation email | within 60s\n  number:  Orders -> WebApp     : return the order number\n  show:    WebApp -> Customer   : show the order confirmation page\n  end Paid \"The order is paid, stock is reserved and the customer has a confirmation\"\n\n# ---------- Examples ----------\nfixture LowStock\n  Stock.on_hand = 1\n\nscenario HappyPath \"Customer pays on the first try\"\n  expect Paid\n  expect Order.status == PAID\n  expect Stock.reserved == Cart.qty\n\nscenario EmptyCart \"Customer tries to pay for an empty cart\"\n  given Cart.total = 0\n  expect EmptyCart\n  expect Order.status == NONE\n\nscenario OutOfStock \"An item runs out before payment\"\n  using LowStock\n  expect OutOfStock\n  expect Order.status == CANCELLED\n\nscenario RetryThenPay \"First card is declined, the second works\"\n  answer charge = declined, approved\n  expect Paid\n  expect Order.attempts == 2\n\nscenario ThreeDeclines \"Every card is declined\"\n  answer charge = declined, declined, declined\n  expect PaymentFailed\n  expect Stock.reserved == 0\n\nscenario GatewayDown \"The gateway does not answer\"\n  answer charge = timeout\n  expect GatewayDown\n  expect Order.charged == 0\n\n# ---------- Evidence (normally written by CI) ----------\nverify HappyPath      test     \"e2e/checkout.spec: pays and confirms\"     passed\nverify OutOfStock     test     \"e2e/checkout.spec: out of stock\"          passed\nverify ThreeDeclines  test     \"e2e/checkout.spec: declined three times\"  failed\nverify FR-PlaceOrder.send  monitor  \"Mail delivery dashboard, p95 under 60s\"  pending\nverify charge_once    review   \"Payment code review, PR 412\"              passed\n",
+   "state": "draft",
+   "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+   },
+   "title": "ShopLite Checkout"
+  }
+ }
+}
