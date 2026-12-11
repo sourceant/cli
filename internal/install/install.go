@@ -75,6 +75,14 @@ type Config struct {
 	Core Core `json:"core"`
 	// Agent is where the agent answers, written when it is not the default.
 	Agent Agent `json:"agent,omitempty"`
+	// Cloud is the hosted workspace this machine works with, once signed in.
+	Cloud Cloud `json:"cloud,omitempty"`
+}
+
+// Cloud is a hosted workspace and the MCP token that reaches it.
+type Cloud struct {
+	URL   string `json:"url,omitempty"`
+	Token string `json:"token,omitempty"`
 }
 
 // Agent is where this machine's agent listens.
@@ -163,7 +171,22 @@ func Save(path string, config Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	// Readable by whoever installed only, since it can hold a token.
+	if err := os.WriteFile(path, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// SaveCloud records the hosted workspace, leaving the rest alone.
+func SaveCloud(cloud Cloud) error {
+	path := ConfigPath()
+	config, err := Load(path)
+	if err != nil {
+		return err
+	}
+	config.Cloud = cloud
+	return Save(path, config)
 }
 
 // Options describe what to install.
