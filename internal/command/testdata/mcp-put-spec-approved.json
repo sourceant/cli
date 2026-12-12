@@ -1,0 +1,93 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "type": "text",
+    "text": "{\n  \"id\": \"shoplite-checkout\",\n  \"title\": \"ShopLite Checkout\",\n  \"state\": \"approved\",\n  \"revision\": \"6759870e2bf42048b18fcf30bc3090e3eeecc8c8826a337875ab8857266362ad\",\n  \"approved_revision\": \"6759870e2bf42048b18fcf30bc3090e3eeecc8c8826a337875ab8857266362ad\",\n  \"ok\": true,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"met\": 10,\n    \"not_met\": 4,\n    \"pending\": 1,\n    \"simulated\": 3,\n    \"uncovered\": 0\n  },\n  \"counts\": {\n    \"requirements\": 18,\n    \"scenarios\": 6,\n    \"endpoints\": 1,\n    \"questions\": 2\n  },\n  \"questions\": [\n    {\n      \"id\": \"OQ1\",\n      \"text\": \"Do we keep the cart when an order is cancelled?\",\n      \"flow\": null,\n      \"after\": null\n    },\n    {\n      \"id\": \"OQ2\",\n      \"text\": \"Should a timed-out charge be checked with the gateway before the order is failed?\",\n      \"flow\": \"PlaceOrder\",\n      \"after\": \"release_t\"\n    }\n  ],\n  \"scenarios\": [\n    {\n      \"id\": \"HappyPath\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"Paid\",\n      \"passed\": true\n    },\n    {\n      \"id\": \"EmptyCart\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"EmptyCart\",\n      \"passed\": true\n    },\n    {\n      \"id\": \"OutOfStock\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"OutOfStock\",\n      \"passed\": true\n    },\n    {\n      \"id\": \"RetryThenPay\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"Paid\",\n      \"passed\": true\n    },\n    {\n      \"id\": \"ThreeDeclines\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"PaymentFailed\",\n      \"passed\": true\n    },\n    {\n      \"id\": \"GatewayDown\",\n      \"flow\": \"PlaceOrder\",\n      \"outcome\": \"GatewayDown\",\n      \"passed\": true\n    }\n  ],\n  \"twins\": [],\n  \"link\": \"https://app.sourceant.ai/dashboard/specs/shoplite-checkout?workspace=one\",\n  \"document\": \"https://app.sourceant.ai/dashboard/specs/shoplite-checkout?workspace=one#document\",\n  \"next\": \"Approved. Reviews and CI now check code against it.\"\n}",
+    "annotations": null,
+    "meta": null
+   }
+  ],
+  "structuredContent": {
+   "id": "shoplite-checkout",
+   "title": "ShopLite Checkout",
+   "state": "approved",
+   "revision": "6759870e2bf42048b18fcf30bc3090e3eeecc8c8826a337875ab8857266362ad",
+   "approved_revision": "6759870e2bf42048b18fcf30bc3090e3eeecc8c8826a337875ab8857266362ad",
+   "ok": true,
+   "diagnostics": [],
+   "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+   },
+   "counts": {
+    "requirements": 18,
+    "scenarios": 6,
+    "endpoints": 1,
+    "questions": 2
+   },
+   "questions": [
+    {
+     "id": "OQ1",
+     "text": "Do we keep the cart when an order is cancelled?",
+     "flow": null,
+     "after": null
+    },
+    {
+     "id": "OQ2",
+     "text": "Should a timed-out charge be checked with the gateway before the order is failed?",
+     "flow": "PlaceOrder",
+     "after": "release_t"
+    }
+   ],
+   "scenarios": [
+    {
+     "id": "HappyPath",
+     "flow": "PlaceOrder",
+     "outcome": "Paid",
+     "passed": true
+    },
+    {
+     "id": "EmptyCart",
+     "flow": "PlaceOrder",
+     "outcome": "EmptyCart",
+     "passed": true
+    },
+    {
+     "id": "OutOfStock",
+     "flow": "PlaceOrder",
+     "outcome": "OutOfStock",
+     "passed": true
+    },
+    {
+     "id": "RetryThenPay",
+     "flow": "PlaceOrder",
+     "outcome": "Paid",
+     "passed": true
+    },
+    {
+     "id": "ThreeDeclines",
+     "flow": "PlaceOrder",
+     "outcome": "PaymentFailed",
+     "passed": true
+    },
+    {
+     "id": "GatewayDown",
+     "flow": "PlaceOrder",
+     "outcome": "GatewayDown",
+     "passed": true
+    }
+   ],
+   "twins": [],
+   "link": "https://app.sourceant.ai/dashboard/specs/shoplite-checkout?workspace=one",
+   "document": "https://app.sourceant.ai/dashboard/specs/shoplite-checkout?workspace=one#document",
+   "next": "Approved. Reviews and CI now check code against it."
+  },
+  "isError": false
+ }
+}

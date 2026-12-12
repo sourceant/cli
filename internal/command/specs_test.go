@@ -250,6 +250,23 @@ func TestPushSendsThisMachinesSourceAndPrintsTheCloudLink(t *testing.T) {
 	}
 }
 
+func TestPushingAnUnchangedSpecSaysItIsStillApproved(t *testing.T) {
+	server, _ := hosted(t, map[string]string{"put_spec": "mcp-put-spec-approved.json"})
+	signedIn(t, server.URL)
+	run := running(t, map[string]answer{
+		"/api/specs/shoplite-checkout": {body: fixture(t, "agent-approved.json")},
+	})
+
+	stdout, stderr, code := run("spec", "push", "shoplite-checkout")
+
+	if code != 0 {
+		t.Fatalf("exited %d: %s", code, stderr)
+	}
+	if strings.Contains(stdout, "as a draft") || !strings.Contains(stdout, "still approved") {
+		t.Errorf("said:\n%s", stdout)
+	}
+}
+
 func TestVerifyInTheCloudSaysWhichRequirementsItDoesNotKnow(t *testing.T) {
 	server, calls := hosted(t, map[string]string{"record_test_results": "mcp-record-unapproved.json"})
 	signedIn(t, server.URL)

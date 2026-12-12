@@ -258,7 +258,7 @@ func pushCommand(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "push <id>",
 		Short: "Copy a spec from this machine to the hosted workspace",
-		Long:  "It arrives as a draft. Approve it on the web before reviews there check against it.",
+		Long:  "A changed spec arrives as a draft. Approve it on the web before reviews there check against it.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			local, err := opts.readSpec(cmd.Context(), args[0], false)
@@ -279,6 +279,10 @@ func pushCommand(opts *options) *cobra.Command {
 			}
 			if opts.asJSON {
 				return printJSON(cmd.OutOrStdout(), pushed)
+			}
+			if pushed.State == "approved" {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Pushed %s. It is still approved, since what it does has not changed. It is at\n%s\n", pushed.ID, pushed.Link)
+				return nil
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Pushed %s as a draft. Read and approve it at\n%s\n", pushed.ID, pushed.Link)
 			return nil
