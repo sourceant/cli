@@ -1,7 +1,7 @@
 // Package cloud reaches a hosted SourceAnt workspace through its MCP endpoint.
 //
-// The token is the one a person creates under Settings, Access tokens in the
-// dashboard, so the CLI needs no credential of its own and can do no more than
+// The token is the one a person creates under Settings → MCP → Access tokens in
+// the dashboard, so the CLI needs no credential of its own and can do no more than
 // that token allows.
 package cloud
 
@@ -15,9 +15,26 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var missingScope = regexp.MustCompile(`does not carry the (\S+) scope`)
+
+var permissions = map[string]string{
+	"read":               "Read",
+	"write:requirements": "Requirements",
+}
+
+func refusedScope(scope string) error {
+	name := permissions[scope]
+	if name == "" {
+		name = scope
+	}
+	return fmt.Errorf("the token lacks the %s permission. Create one with Read and Requirements under "+
+		"Settings → MCP → Access tokens in the dashboard and run sourceant login again", name)
+}
 
 // DefaultURL is the hosted service.
 const DefaultURL = "https://api.sourceant.ai"
@@ -32,7 +49,7 @@ type Client struct {
 // New checks the address and builds a client for it.
 func New(base, token string, timeout time.Duration) (*Client, error) {
 	if token == "" {
-		return nil, errors.New("not signed in to the cloud. Run sourceant login --token <token>, with a token from Settings, Access tokens in the dashboard")
+		return nil, errors.New("not signed in to the cloud. Run sourceant login --token <token>, with a token from Settings → MCP → Access tokens in the dashboard")
 	}
 	parsed, err := url.Parse(strings.TrimRight(base, "/"))
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" {
@@ -107,7 +124,7 @@ func (c *Client) Call(ctx context.Context, tool string, arguments map[string]any
 	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return errors.New("the cloud refused the token. Create a new one under Settings, Access tokens in the dashboard and run sourceant login again")
+		return errors.New("the cloud refused the token. Create a new one under Settings → MCP → Access tokens in the dashboard and run sourceant login again")
 	case resp.StatusCode < 200 || resp.StatusCode >= 300:
 		return fmt.Errorf("the cloud answered %d", resp.StatusCode)
 	}
@@ -127,7 +144,11 @@ func (c *Client) Call(ctx context.Context, tool string, arguments map[string]any
 			said = append(said, one.Text)
 		}
 		// The MCP server prefixes every refusal with which tool refused.
-		return errors.New(strings.TrimPrefix(strings.Join(said, " "), "Error executing tool "+tool+": "))
+		message := strings.TrimPrefix(strings.Join(said, " "), "Error executing tool "+tool+": ")
+		if found := missingScope.FindStringSubmatch(message); found != nil {
+			return refusedScope(found[1])
+		}
+		return errors.New(message)
 	}
 	if out == nil {
 		return nil

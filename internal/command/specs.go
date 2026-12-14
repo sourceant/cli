@@ -66,12 +66,13 @@ func loginCommand(opts *options) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "login",
 		Short: "Work with a hosted workspace from this machine",
-		Long: "Saves a token from Settings, Access tokens in the dashboard, so specs and test results\n" +
-			"can move between this machine and the cloud.",
+		Long: "Saves a token from Settings → MCP → Access tokens in the dashboard, so specs and test\n" +
+			"results can move between this machine and the cloud. The token needs the Read permission\n" +
+			"to list and read specs, and the Requirements permission to push specs and record results.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if token == "" {
-				return errors.New("pass --token, created under Settings, Access tokens in the dashboard")
+				return errors.New("pass --token, created under Settings → MCP → Access tokens in the dashboard")
 			}
 			client, err := cloud.New(host, token, opts.timeout)
 			if err != nil {
