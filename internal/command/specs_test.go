@@ -100,7 +100,7 @@ func TestASpecListsItsRequirementsQuestionsAndLink(t *testing.T) {
 	}
 	for _, want := range []string{
 		"ShopLite Checkout (approved)",
-		"failing",
+		"Failing",
 		"FR-PlaceOrder.submit",
 		"2 questions open",
 		"Do we keep the cart when an order is cancelled?",

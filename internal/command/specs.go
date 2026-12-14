@@ -218,11 +218,11 @@ func (o *options) readSpec(ctx context.Context, id string, inCloud bool) (specVi
 }
 
 var statusWords = map[string]string{
-	"met":       "met",
-	"not_met":   "failing",
-	"pending":   "no test result",
-	"simulated": "scenario only",
-	"uncovered": "no scenario",
+	"met":       "Met",
+	"not_met":   "Failing",
+	"pending":   "Pending",
+	"simulated": "Simulated",
+	"uncovered": "Uncovered",
 }
 
 func printSpec(out io.Writer, view specView) {
