@@ -188,6 +188,7 @@ func coreRow(ctx context.Context, to string, prerelease, checkOnly bool, out io.
 		return []string{"core", have, there, err.Error()}
 	}
 	written.Agent = config.Agent
+	written.Cloud = config.Cloud
 	if err := install.Save(install.ConfigPath(), written); err != nil {
 		return []string{"core", have, there, err.Error()}
 	}

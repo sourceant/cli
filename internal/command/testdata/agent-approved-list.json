@@ -1,0 +1,25 @@
+{
+ "data": [
+  {
+   "approved": true,
+   "changed": false,
+   "id": "shoplite-checkout",
+   "ok": true,
+   "questions": 2,
+   "requirements": 18,
+   "state": "approved",
+   "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+   },
+   "title": "ShopLite Checkout",
+   "unlinked": 17,
+   "updated_at": "2026-11-24T09:48:27.998837+00:00"
+  }
+ ],
+ "message": "Request was successful",
+ "status": "success"
+}

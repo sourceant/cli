@@ -247,6 +247,15 @@ func report(out io.Writer, found agent.Reading) {
 		_, _ = fmt.Fprintf(out, "\n%s\n", overview)
 	}
 
+	if len(review.Requirements) > 0 {
+		_, _ = fmt.Fprintln(out)
+		rows := make([][]string, 0, len(review.Requirements))
+		for _, one := range judgedFirst(review.Requirements) {
+			rows = append(rows, []string{one.Verdict, one.ID, one.Reason})
+		}
+		presentation.Table(out, nil, rows)
+	}
+
 	findings := listed(review.Verdicts)
 	if len(findings) > 0 {
 		_, _ = fmt.Fprintln(out)
@@ -294,6 +303,9 @@ func verdict(review agent.Review, findings []agent.Finding) string {
 	}
 	if advisory := len(findings) - blocking; advisory > 0 {
 		counts = append(counts, fmt.Sprintf("%d advisory", advisory))
+	}
+	if breaks := broken(review.Requirements); breaks > 0 {
+		counts = append([]string{fmt.Sprintf("breaks %s", presentation.Count(breaks, "requirement", "requirements"))}, counts...)
 	}
 	if suggestions := len(review.Read.Suggestions); suggestions > 0 {
 		counts = append(counts, presentation.Count(suggestions, "suggestion", "suggestions"))
@@ -358,4 +370,27 @@ func or(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// judgedFirst puts the requirements a change breaks before those it keeps.
+func judgedFirst(judged []agent.Judged) []agent.Judged {
+	out := make([]agent.Judged, 0, len(judged))
+	for _, verdict := range []string{"breaks", "holds"} {
+		for _, one := range judged {
+			if one.Verdict == verdict {
+				out = append(out, one)
+			}
+		}
+	}
+	return out
+}
+
+func broken(judged []agent.Judged) int {
+	count := 0
+	for _, one := range judged {
+		if one.Verdict == "breaks" {
+			count++
+		}
+	}
+	return count
 }

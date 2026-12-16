@@ -1,0 +1,22 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "{\n  \"recorded\": [],\n  \"unknown\": [\n    \"FR-PlaceOrder.charge\",\n    \"FR-PlaceOrder.decline\",\n    \"can_retry\"\n  ],\n  \"link\": \"https://app.sourceant.ai/requirements\"\n}",
+    "type": "text"
+   }
+  ],
+  "isError": false,
+  "structuredContent": {
+   "link": "https://app.sourceant.ai/requirements",
+   "recorded": [],
+   "unknown": [
+    "FR-PlaceOrder.charge",
+    "FR-PlaceOrder.decline",
+    "can_retry"
+   ]
+  }
+ }
+}

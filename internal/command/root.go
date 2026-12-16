@@ -63,6 +63,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	root.AddCommand(
 		reviewCommand(opts),
+		specsCommand(opts),
+		specCommand(opts),
+		verifyCommand(opts),
+		loginCommand(opts),
 		startCommand(opts),
 		stopCommand(opts),
 		setupCommand(opts),
@@ -78,9 +82,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	)
 
 	if err := root.Execute(); err != nil {
-		var refused *unready
-		if errors.As(err, &refused) {
-			return refused.code()
+		var quiet interface{ code() int }
+		if errors.As(err, &quiet) {
+			return quiet.code()
 		}
 		_, _ = fmt.Fprintln(stderr, "sourceant:", message(err))
 		return 1

@@ -122,6 +122,17 @@ type Review struct {
 	Knowledge []Recorded    `json:"knowledge"`
 	Verdicts  []Verdict     `json:"verdicts"`
 	Read      Read          `json:"review"`
+	// Each approved requirement the change touches, and whether it holds.
+	Requirements []Judged `json:"requirements"`
+}
+
+// Judged is one requirement a review read the change against.
+type Judged struct {
+	ID      string   `json:"id"`
+	Text    string   `json:"text"`
+	Verdict string   `json:"verdict"`
+	Files   []string `json:"files"`
+	Reason  string   `json:"reason"`
 }
 
 // Reading is one review, whether it has finished or not.

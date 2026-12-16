@@ -1,0 +1,12 @@
+{
+ "data": {
+  "recorded": [
+   "FR-PlaceOrder.charge",
+   "FR-PlaceOrder.decline",
+   "can_retry"
+  ],
+  "unknown": []
+ },
+ "message": "Request was successful",
+ "status": "success"
+}

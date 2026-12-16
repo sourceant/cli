@@ -1,0 +1,38 @@
+{
+ "id": 1,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "{\n  \"specs\": [\n    {\n      \"id\": \"shoplite-checkout\",\n      \"title\": \"ShopLite Checkout\",\n      \"state\": \"draft\",\n      \"approved\": false,\n      \"changed\": false,\n      \"updated_at\": \"2026-11-24T10:02:27.855107+00:00\",\n      \"summary\": {\n        \"met\": 10,\n        \"not_met\": 4,\n        \"pending\": 1,\n        \"simulated\": 3,\n        \"uncovered\": 0\n      },\n      \"requirements\": 18,\n      \"questions\": 2,\n      \"unlinked\": 0,\n      \"ok\": true,\n      \"link\": \"https://app.sourceant.ai/requirements/shoplite-checkout\"\n    }\n  ],\n  \"link\": \"https://app.sourceant.ai/requirements\"\n}",
+    "type": "text"
+   }
+  ],
+  "isError": false,
+  "structuredContent": {
+   "link": "https://app.sourceant.ai/requirements",
+   "specs": [
+    {
+     "approved": false,
+     "changed": false,
+     "id": "shoplite-checkout",
+     "link": "https://app.sourceant.ai/requirements/shoplite-checkout",
+     "ok": true,
+     "questions": 2,
+     "requirements": 18,
+     "state": "draft",
+     "summary": {
+      "met": 10,
+      "not_met": 4,
+      "pending": 1,
+      "simulated": 3,
+      "uncovered": 0
+     },
+     "title": "ShopLite Checkout",
+     "unlinked": 0,
+     "updated_at": "2026-11-24T10:02:27.855107+00:00"
+    }
+   ]
+  }
+ }
+}
